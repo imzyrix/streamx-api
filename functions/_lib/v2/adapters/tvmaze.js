@@ -18,16 +18,36 @@ export const tvmazeAdapter = {
   timeoutMs: 8000,
   cacheTtl: 86400,
 
-  async search(context, { query, limit = 15 }) {
+  async search(context, { query, limit = 15, language, showType, country, genre }) {
     const url = `${TVMAZE}/search/shows?q=${encodeURIComponent(query)}`;
     const res = await cachedProviderCall(
       context,
       { providerId: "tvmaze", cacheKey: url, ttlSec: 21600 },
       () => fetchJsonSafe(url, { timeoutMs: 8000 }),
     );
-    const list = Array.isArray(res.data) ? res.data.slice(0, limit) : [];
+    const list = Array.isArray(res.data) ? res.data : [];
+    let items = list.map((entry) => shapeShow(entry.show, entry.score)).filter(Boolean);
+    items = filterTvMazeItems(items, { language, showType, country, genre });
     return {
-      items: list.map((entry) => shapeShow(entry.show, entry.score)).filter(Boolean),
+      items: items.slice(0, limit),
+      cache: res.cache,
+      stale: res.stale,
+    };
+  },
+
+  async discover(context, { page = 1, limit = 20, language, showType, country, genre }) {
+    const tvmazePage = Math.max(0, Number(page) - 1);
+    const url = `${TVMAZE}/shows?page=${tvmazePage}`;
+    const res = await cachedProviderCall(
+      context,
+      { providerId: "tvmaze", cacheKey: url, ttlSec: 21600 },
+      () => fetchJsonSafe(url, { timeoutMs: 9000 }),
+    );
+    const list = Array.isArray(res.data) ? res.data : [];
+    let items = list.map((show) => shapeShow(show)).filter(Boolean);
+    items = filterTvMazeItems(items, { language, showType, country, genre });
+    return {
+      items: items.slice(0, limit),
       cache: res.cache,
       stale: res.stale,
     };
@@ -112,5 +132,32 @@ function shapeShow(show, searchScore = null) {
     },
     officialWebsite: show.officialSite || show.url || null,
     source: "tvmaze",
+  });
+}
+
+const LANG_NAME_TO_CODE = {
+  english: "en",
+  korean: "ko",
+  japanese: "ja",
+  chinese: "zh",
+  turkish: "tr",
+  hindi: "hi",
+  spanish: "es",
+  french: "fr",
+  german: "de",
+};
+
+function filterTvMazeItems(items, { language, showType, country, genre }) {
+  return items.filter((item) => {
+    if (country && String(item.country || "").toUpperCase() !== country.toUpperCase()) return false;
+    if (language) {
+      const target = language.toLowerCase();
+      const itemLang = String(item.language || "").toLowerCase();
+      const itemCode = LANG_NAME_TO_CODE[itemLang] || itemLang;
+      if (itemCode !== target && !itemLang.startsWith(target)) return false;
+    }
+    if (showType && !String(item.format || "").toLowerCase().includes(showType.toLowerCase())) return false;
+    if (genre && !(item.genres || []).some((g) => g.toLowerCase().includes(genre.toLowerCase()))) return false;
+    return true;
   });
 }

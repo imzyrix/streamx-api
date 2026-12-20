@@ -223,6 +223,57 @@ test("v1 and v2 HTTP routing works end-to-end with mocked upstreams and provider
         { status: 200, headers: { "content-type": "application/json" } },
       );
     }
+    if (u.includes("api.tvmaze.com/search/shows?q=Crash")) {
+      return new Response(
+        JSON.stringify([
+          { score: 0.9, show: { id: 101, name: "Crash Landing on You", language: "Korean", genres: ["Drama", "Romance"], network: { name: "tvN", country: { code: "KR" } } } },
+          { score: 0.8, show: { id: 102, name: "Crash Course", language: "English", genres: ["Comedy"], network: { name: "NBC", country: { code: "US" } } } },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("itunes.apple.com/search") && u.includes("media=podcast")) {
+      return new Response(
+        JSON.stringify({ results: [{ trackId: 9001, trackName: "Lex Fridman Podcast", artistName: "Lex Fridman", primaryGenreName: "Technology", country: "USA" }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("itunes.apple.com/search") && u.includes("media=audiobook")) {
+      return new Response(
+        JSON.stringify({ results: [{ collectionId: 8001, collectionName: "Dune (Audiobook)", artistName: "Frank Herbert", primaryGenreName: "Sci-Fi" }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("librivox.org/api/feed/audiobooks")) {
+      return new Response(
+        JSON.stringify({ books: [{ id: "52", title: "The Art of War", authors: [{ first_name: "Sun", last_name: "Tzu" }], language: "English", totaltimesecs: 3600 }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("api.vndb.org/kana/vn")) {
+      return new Response(
+        JSON.stringify({ results: [{ id: "v17", title: "Steins;Gate", alttitle: "STEINS;GATE", languages: ["ja"], released: "2009-10-15", rating: 91, votecount: 35000 }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("musicbrainz.org/ws/2/event")) {
+      return new Response(
+        JSON.stringify({ events: [{ id: "51551065-24c7-4d9f-85fa-7a3aafe53f57", name: "Glastonbury Festival", type: "Festival", "life-span": { begin: "2024-06-26" } }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard")) {
+      return new Response(
+        JSON.stringify({ events: [{ id: "401", name: "Lakers at Celtics", date: "2025-01-15T00:00Z", status: { type: { description: "Scheduled" } } }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (u.includes("api.opendota.com/api/proMatches")) {
+      return new Response(
+        JSON.stringify([{ match_id: 777, radiant_name: "Team Spirit", dire_name: "Gaimin Gladiators", league_name: "DreamLeague", start_time: 1700000000, duration: 2400 }]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
     return new Response(JSON.stringify({}), { status: 404 });
   };
 
@@ -277,6 +328,35 @@ test("v1 and v2 HTTP routing works end-to-end with mocked upstreams and provider
 
     const bookRes = await handle(new Request("https://api.streamx.qzz.io/v2/book/1342"));
     assert.equal((await bookRes.json()).data.title, "Pride and Prejudice");
+
+    // Strict category filtering: k-dramas must exclude US English show
+    const kdramaRes = await handle(new Request("https://api.streamx.qzz.io/v2/search?q=Crash&category=k-dramas"));
+    const kdramaJson = await kdramaRes.json();
+    assert.equal(kdramaJson.results.length, 1);
+    assert.equal(kdramaJson.results[0].title, "Crash Landing on You");
+    assert.equal(kdramaJson.results[0].country, "KR");
+
+    // Podcasts, Audiobooks, Visual Novels, Concerts, Basketball, Esports
+    const podRes = await handle(new Request("https://api.streamx.qzz.io/v2/search?q=Lex&category=video-podcasts"));
+    assert.equal((await podRes.json()).results[0].title, "Lex Fridman Podcast");
+
+    const abRes = await handle(new Request("https://api.streamx.qzz.io/v2/search?q=Art&category=audiobooks"));
+    const abJson = await abRes.json();
+    assert.ok(abJson.results.some((r) => r.format === "audiobook"));
+
+    const vnRes = await handle(new Request("https://api.streamx.qzz.io/v2/search?q=Steins&category=visual-novels"));
+    const vnJson = await vnRes.json();
+    assert.equal(vnJson.results[0].title, "Steins;Gate");
+    assert.equal(vnJson.results[0].format, "VISUAL_NOVEL");
+
+    const concertRes = await handle(new Request("https://api.streamx.qzz.io/v2/search?q=Glastonbury&category=music-festivals"));
+    assert.equal((await concertRes.json()).results[0].title, "Glastonbury Festival");
+
+    const nbaRes = await handle(new Request("https://api.streamx.qzz.io/v2/trending?category=basketball"));
+    assert.equal((await nbaRes.json()).results[0].title, "Lakers at Celtics");
+
+    const dotaRes = await handle(new Request("https://api.streamx.qzz.io/v2/trending?category=esports"));
+    assert.equal((await dotaRes.json()).results[0].title, "Team Spirit vs Gaimin Gladiators");
   } finally {
     globalThis.fetch = originalFetch;
   }

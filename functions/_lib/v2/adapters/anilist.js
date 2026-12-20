@@ -34,12 +34,13 @@ export const anilistAdapter = {
   timeoutMs: 8000,
   cacheTtl: 43200,
 
-  async search(context, { query, type = "anime", format, page = 1, limit = 15 }) {
+  async search(context, { query, type = "anime", format, countryOfOrigin, page = 1, limit = 15 }) {
     const mediaType = type === "manga" ? "MANGA" : "ANIME";
-    const gql = `query($q:String,$t:MediaType,$f:MediaFormat,$p:Int,$pp:Int){Page(page:$p,perPage:$pp){media(search:$q,type:$t,format:$f,sort:SEARCH_MATCH){${MEDIA_FIELDS}}}}`;
+    const gql = `query($q:String,$t:MediaType,$f:MediaFormat,$c:CountryCode,$p:Int,$pp:Int){Page(page:$p,perPage:$pp){media(search:$q,type:$t,format:$f,countryOfOrigin:$c,sort:SEARCH_MATCH){${MEDIA_FIELDS}}}}`;
     const variables = { q: query, t: mediaType, p: page, pp: limit };
     if (format) variables.f = format;
-    const key = `anilist:search:${mediaType}:${format || "any"}:${page}:${limit}:${query.toLowerCase()}`;
+    if (countryOfOrigin) variables.c = countryOfOrigin;
+    const key = `anilist:search:${mediaType}:${format || "any"}:${countryOfOrigin || "any"}:${page}:${limit}:${query.toLowerCase()}`;
     const res = await cachedProviderCall(
       context,
       { providerId: "anilist", cacheKey: key, ttlSec: 21600 },
@@ -62,13 +63,14 @@ export const anilistAdapter = {
     return { items: list.map((m) => shapeMedia(m, type === "manga" ? "manga" : "anime")), cache: res.cache, stale: res.stale };
   },
 
-  async discover(context, { type = "anime", genre, year, format, sort = "POPULARITY_DESC", page = 1, limit = 20 }) {
+  async discover(context, { type = "anime", genre, year, format, countryOfOrigin, sort = "POPULARITY_DESC", page = 1, limit = 20 }) {
     const mediaType = type === "manga" ? "MANGA" : "ANIME";
-    const gql = `query($t:MediaType,$g:String,$y:Int,$f:MediaFormat,$s:[MediaSort],$p:Int,$pp:Int){Page(page:$p,perPage:$pp){media(type:$t,genre:$g,seasonYear:$y,format:$f,sort:$s){${MEDIA_FIELDS}}}}`;
+    const gql = `query($t:MediaType,$g:String,$y:Int,$f:MediaFormat,$c:CountryCode,$s:[MediaSort],$p:Int,$pp:Int){Page(page:$p,perPage:$pp){media(type:$t,genre:$g,seasonYear:$y,format:$f,countryOfOrigin:$c,sort:$s){${MEDIA_FIELDS}}}}`;
     const variables = { t: mediaType, s: [sort], p: page, pp: limit };
     if (genre) variables.g = genre;
     if (year) variables.y = Number(year);
     if (format) variables.f = format;
+    if (countryOfOrigin) variables.c = countryOfOrigin;
     const key = `anilist:discover:${JSON.stringify(variables)}`;
     const res = await cachedProviderCall(
       context,

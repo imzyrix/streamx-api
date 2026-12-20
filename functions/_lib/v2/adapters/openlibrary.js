@@ -18,8 +18,9 @@ export const openlibraryAdapter = {
   timeoutMs: 8000,
   cacheTtl: 86400,
 
-  async search(context, { query, limit = 15, page = 1 }) {
-    const url = `${OL}/search.json?q=${encodeURIComponent(query)}&limit=${Math.min(limit, 25)}&page=${page}`;
+  async search(context, { query, subject, limit = 15, page = 1 }) {
+    const q = subject ? `${query} subject:${subject}` : query;
+    const url = `${OL}/search.json?q=${encodeURIComponent(q)}&limit=${Math.min(limit, 25)}&page=${page}`;
     const res = await cachedProviderCall(
       context,
       { providerId: "openlibrary", cacheKey: url, ttlSec: 21600 },

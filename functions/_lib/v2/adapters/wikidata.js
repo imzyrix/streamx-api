@@ -100,6 +100,48 @@ export const wikidataAdapter = {
     return { items, cache: res.cache, stale: res.stale };
   },
 
+  async searchCreators(context, { query, limit = 10 }) {
+    const q = String(query || "").trim();
+    if (!q) return { items: [], cache: "SKIP", stale: false };
+    const safeQ = q.replace(/["\\]/g, "");
+    const sparql = `SELECT ?item ?itemLabel ?itemDescription ?yt WHERE {
+      ?item wdt:P2397 ?yt .
+      ?item rdfs:label ?itemLabel .
+      FILTER(LANG(?itemLabel)="en" && CONTAINS(LCASE(?itemLabel), LCASE("${safeQ}")))
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    } LIMIT ${Math.min(limit, 20)}`;
+
+    const key = `wikidata:creator:${safeQ.toLowerCase()}:${limit}`;
+    const res = await cachedProviderCall(
+      context,
+      { providerId: "wikidata", cacheKey: key, ttlSec: 604800 },
+      async () => {
+        const url = `${WIKIDATA_SPARQL}?format=json&query=${encodeURIComponent(sparql)}`;
+        const data = await fetchJsonSafe(url, { timeoutMs: 12000, headers: { accept: "application/sparql-results+json" } });
+        return data?.results?.bindings || [];
+      },
+    );
+
+    const rows = Array.isArray(res.data) ? res.data : [];
+    const items = rows.map((row) => {
+      const qid = row.item?.value?.split("/").pop() || null;
+      const yt = row.yt?.value || null;
+      return createRecord({
+        id: qid || yt,
+        title: row.itemLabel?.value || null,
+        description: row.itemDescription?.value || null,
+        type: "video",
+        category: "online-video",
+        format: "youtube-channel",
+        tags: ["creator", "youtube-channel"],
+        externalIds: { wikidata: qid, youtubeChannel: yt },
+        officialWebsite: yt ? `https://www.youtube.com/channel/${yt}` : null,
+        source: "wikidata",
+      });
+    });
+    return { items, cache: res.cache, stale: res.stale };
+  },
+
   async searchEntities(context, { query, limit = 10 }) {
     const url = `${WIKIDATA_API}?action=wbsearchentities&search=${encodeURIComponent(query)}&language=en&format=json&limit=${limit}`;
     const res = await cachedProviderCall(

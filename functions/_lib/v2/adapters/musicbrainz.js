@@ -19,8 +19,16 @@ export const musicbrainzAdapter = {
   cacheTtl: 86400,
 
   async search(context, { query, kind = "all", limit = 10 }) {
-    const entity = kind === "artist" ? "artist" : kind === "album" ? "release-group" : kind === "track" ? "recording" : "release-group";
-    const url = `${MB}/${entity}?query=${encodeURIComponent(query)}&fmt=json&limit=${Math.min(limit, 25)}`;
+    const entity =
+      kind === "artist"
+        ? "artist"
+        : kind === "event" || kind === "concert" || kind === "festival"
+          ? "event"
+          : kind === "track"
+            ? "recording"
+            : "release-group";
+    const q = kind === "single" ? `${query} AND primarytype:single` : query;
+    const url = `${MB}/${entity}?query=${encodeURIComponent(q)}&fmt=json&limit=${Math.min(limit, 25)}`;
     const res = await cachedProviderCall(
       context,
       { providerId: "musicbrainz", cacheKey: url, ttlSec: 21600 },
@@ -32,6 +40,10 @@ export const musicbrainzAdapter = {
     if (entity === "artist") {
       const artists = Array.isArray(res.data.artists) ? res.data.artists : [];
       return { items: artists.map(shapeArtist), cache: res.cache, stale: res.stale };
+    }
+    if (entity === "event") {
+      const events = Array.isArray(res.data.events) ? res.data.events : [];
+      return { items: events.map(shapeEvent), cache: res.cache, stale: res.stale };
     }
     if (entity === "recording") {
       const recordings = Array.isArray(res.data.recordings) ? res.data.recordings : [];
@@ -139,6 +151,27 @@ function shapeRecording(rec) {
     creators: artists,
     externalIds: { musicbrainz: rec.id },
     officialWebsite: `https://musicbrainz.org/recording/${rec.id}`,
+    source: "musicbrainz",
+  });
+}
+
+function shapeEvent(ev) {
+  const begin = ev["life-span"]?.begin || null;
+  const year = begin ? Number(String(begin).slice(0, 4)) : null;
+  return createRecord({
+    id: ev.id,
+    title: ev.name || null,
+    description: ev.disambiguation || null,
+    type: "music",
+    category: "live-entertainment",
+    format: (ev.type || "concert").toLowerCase(),
+    genres: ["Music"],
+    tags: ["live", (ev.type || "concert").toLowerCase()],
+    releaseDate: begin,
+    releaseYear: Number.isFinite(year) ? year : null,
+    externalIds: { musicbrainz: ev.id },
+    officialWebsite: `https://musicbrainz.org/event/${ev.id}`,
+    extra: { cancelled: Boolean(ev.cancelled), time: ev.time || null },
     source: "musicbrainz",
   });
 }

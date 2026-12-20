@@ -38,6 +38,12 @@ All v2 provider calls go through `cachedProviderCall(context, options, producer)
 | `radiobrowser.js` | `radiobrowser` | `live` | Public radio station directory |
 | `jolpica.js` | `jolpica` | `sports` | Formula 1 races, results, driver standings |
 | `openligadb.js` | `openligadb` | `sports` | Football leagues, matches, standings |
+| `espn.js` | `espn-public` | `sports` | Live/recent scoreboards for NBA basketball, cricket, tennis |
+| `opendota.js` | `opendota` | `sports` | Dota 2 pro esports matches |
+| `itunes.js` | `itunes` | `music`, `book`, `video` | Podcasts, audiobooks, music videos, music metadata |
+| `librivox.js` | `librivox` | `book` | Public-domain audiobooks |
+| `vndb.js` | `vndb` | `manga` | Visual novels (VNDB Kana v2) |
+| `archive.js` | `internet-archive` | `video`, `music`, `book` | Concerts, educational videos, open-archive media |
 | `holodex.js` | `holodex` | `vtuber` | **Disabled** (`enabled: false`) — requires `X-APIKEY` |
 
 ---

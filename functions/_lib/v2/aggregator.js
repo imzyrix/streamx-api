@@ -15,6 +15,12 @@ import { radiobrowserAdapter } from "./adapters/radiobrowser.js";
 import { jolpicaAdapter } from "./adapters/jolpica.js";
 import { openligadbAdapter } from "./adapters/openligadb.js";
 import { imdbSuggestionAdapter } from "./adapters/imdbSuggestion.js";
+import { itunesAdapter } from "./adapters/itunes.js";
+import { librivoxAdapter } from "./adapters/librivox.js";
+import { vndbAdapter } from "./adapters/vndb.js";
+import { archiveAdapter } from "./adapters/archive.js";
+import { espnAdapter } from "./adapters/espn.js";
+import { opendotaAdapter } from "./adapters/opendota.js";
 import { resolveCategoryFilter } from "./categories.js";
 import { getProviderTelemetry } from "./resilience.js";
 import { createRecord, deduplicateRecords, mergeRecords, normalizeV2Type, parseCanonicalId } from "./schema.js";
@@ -28,15 +34,21 @@ export const PROVIDERS = [
   justwatchAdapter,
   imdbSuggestionAdapter,
   musicbrainzAdapter,
+  itunesAdapter,
   mangadexAdapter,
+  vndbAdapter,
   openlibraryAdapter,
   gutendexAdapter,
+  librivoxAdapter,
+  archiveAdapter,
   holodexAdapter,
   youtubeRssAdapter,
   iptvorgAdapter,
   radiobrowserAdapter,
   jolpicaAdapter,
   openligadbAdapter,
+  espnAdapter,
+  opendotaAdapter,
 ];
 
 export const PROVIDER_MAP = new Map(PROVIDERS.map((p) => [p.id, p]));
@@ -106,69 +118,199 @@ function runSafely(label, promise) {
     .catch((err) => ({ ok: false, provider: label, items: [], error: err instanceof Error ? err.message : String(err) }));
 }
 
-function applyFilters(items, { region, language, genre, year }) {
+const LANG_ALIASES = {
+  en: ["en", "english"],
+  ko: ["ko", "korean"],
+  ja: ["ja", "japanese"],
+  zh: ["zh", "chinese", "mandarin"],
+  tr: ["tr", "turkish"],
+  hi: ["hi", "hindi"],
+  ta: ["ta", "tamil"],
+  te: ["te", "telugu"],
+  ml: ["ml", "malayalam"],
+  kn: ["kn", "kannada"],
+  bn: ["bn", "bengali"],
+  mr: ["mr", "marathi"],
+  pa: ["pa", "punjabi"],
+  fr: ["fr", "french"],
+};
+
+function matchesLanguage(itemLang, allowedLangs) {
+  if (!allowedLangs.length) return true;
+  if (!itemLang) return false;
+  const normalized = String(itemLang).toLowerCase().trim();
+  return allowedLangs.some((code) => {
+    const aliases = LANG_ALIASES[code.toLowerCase()] || [code.toLowerCase()];
+    return aliases.some((a) => normalized === a || normalized.startsWith(`${a}-`));
+  });
+}
+
+function applyFilters(items, { regions = [], languages = [], genres = [], format = null, year = null, tags = [] }) {
   return items.filter((item) => {
-    if (region && item.country && item.country.toUpperCase() !== region.toUpperCase()) return false;
-    if (language && item.language && !item.language.toLowerCase().startsWith(language.toLowerCase())) return false;
-    if (genre && !(item.genres || []).some((g) => g.toLowerCase().includes(genre.toLowerCase()))) return false;
-    if (year && item.releaseYear && Number(item.releaseYear) !== Number(year)) return false;
+    if (regions.length) {
+      if (!item.country || !regions.some((r) => item.country.toUpperCase() === r.toUpperCase())) return false;
+    }
+    if (languages.length) {
+      if (!matchesLanguage(item.language, languages)) return false;
+    }
+    if (genres.length) {
+      const itemGenres = (item.genres || []).map((g) => g.toLowerCase());
+      const itemTags = (item.tags || []).map((t) => t.toLowerCase());
+      const hasGenre = genres.some((g) => {
+        const needle = g.toLowerCase();
+        return itemGenres.some((ig) => ig.includes(needle)) || itemTags.some((it) => it.includes(needle));
+      });
+      if (!hasGenre) return false;
+    }
+    if (format && item.format) {
+      if (item.format.toLowerCase() !== format.toLowerCase()) return false;
+    }
+    if (tags.length && item.tags && item.tags.length && format) {
+      // Format already checked above when present
+    }
+    if (year) {
+      if (!item.releaseYear || Number(item.releaseYear) !== Number(year)) return false;
+    }
     return true;
   });
+}
+
+function annotateCategory(items, catFilter) {
+  if (!catFilter) return items;
+  return items.map((item) => ({
+    ...item,
+    category: item.category || catFilter.categoryId,
+    tags: [...new Set([...(item.tags || []), ...(catFilter.tags || [])])],
+  }));
 }
 
 export async function searchAll(context, params) {
   const { query, type, category, region, language, genre, limit = 20, page = 1 } = params;
   const catFilter = category ? resolveCategoryFilter(category) : null;
-  const resolvedType = normalizeV2Type(type) || catFilter?.type || null;
+  const explicitType = normalizeV2Type(type);
+  const targetTypes = explicitType ? [explicitType] : catFilter?.types || [null];
+  const hints = catFilter?.hints || {};
   const skip = (Math.max(1, Number(page)) - 1) * limit;
 
-  const tasks = [];
+  const effectiveRegions = region ? [region] : catFilter?.regions || [];
+  const effectiveLanguages = language ? [language] : catFilter?.languages || [];
+  const effectiveGenres = genre ? [genre] : catFilter?.genres || [];
 
-  if (!resolvedType || resolvedType === "movie") {
-    tasks.push(runSafely("cinemeta", cinemetaAdapter.search(context, { query, type: "movie", skip, limit })));
-    tasks.push(runSafely("imdb-suggestion", imdbSuggestionAdapter.search(context, { query, type: "movie", limit: 8 })));
-  }
-  if (!resolvedType || resolvedType === "series") {
-    tasks.push(runSafely("cinemeta", cinemetaAdapter.search(context, { query, type: "series", skip, limit })));
-    tasks.push(runSafely("tvmaze", tvmazeAdapter.search(context, { query, limit: 10 })));
-  }
-  if (!resolvedType || resolvedType === "anime") {
-    tasks.push(runSafely("anilist", anilistAdapter.search(context, { query, type: "anime", format: catFilter?.format, page, limit: 12 })));
-  }
-  if (resolvedType === "manga") {
-    tasks.push(runSafely("mangadex", mangadexAdapter.search(context, { query, limit: 12, offset: skip })));
-    tasks.push(runSafely("anilist", anilistAdapter.search(context, { query, type: "manga", page, limit: 10 })));
-  }
-  if (resolvedType === "music") {
-    tasks.push(runSafely("musicbrainz", musicbrainzAdapter.search(context, { query, limit: 12 })));
-  }
-  if (resolvedType === "book") {
-    tasks.push(runSafely("openlibrary", openlibraryAdapter.search(context, { query, limit: 12, page })));
-    tasks.push(runSafely("gutendex", gutendexAdapter.search(context, { query, limit: 10 })));
-  }
-  if (resolvedType === "vtuber") {
-    tasks.push(runSafely("wikidata", wikidataAdapter.searchVTubers(context, { query, limit: 10 })));
-  }
-  if (resolvedType === "live") {
-    tasks.push(runSafely("iptv-org", iptvorgAdapter.listChannels(context, { query, country: region, limit: 15, offset: skip })));
-    tasks.push(runSafely("radiobrowser", radiobrowserAdapter.listStations(context, { query, country: region, limit: 15, offset: skip })));
-  }
-  if (resolvedType === "sports") {
-    tasks.push(runSafely("jolpica", jolpicaAdapter.currentSeasonRaces(context, { limit: 15 })));
-    tasks.push(runSafely("openligadb", openligadbAdapter.matches(context, { limit: 15 })));
-  }
-  if (resolvedType === "video" && /^UC[\w-]{20,}$/i.test(query)) {
-    tasks.push(runSafely("youtube-rss", youtubeRssAdapter.channelFeed(context, query)));
+  const tasks = [];
+  const seenTask = new Set();
+  const addTask = (key, label, promise) => {
+    if (seenTask.has(key)) return;
+    seenTask.add(key);
+    tasks.push(runSafely(label, promise));
+  };
+
+  for (const t of targetTypes) {
+    if (!t || t === "movie") {
+      addTask("cm:movie", "cinemeta", cinemetaAdapter.search(context, { query, type: "movie", skip, limit }));
+      addTask("imdb:movie", "imdb-suggestion", imdbSuggestionAdapter.search(context, { query, type: "movie", limit: 8 }));
+    }
+    if (!t || t === "series") {
+      if (!effectiveRegions.length && !effectiveLanguages.length) {
+        addTask("cm:series", "cinemeta", cinemetaAdapter.search(context, { query, type: "series", skip, limit }));
+      }
+      addTask(
+        "tvmaze:search",
+        "tvmaze",
+        tvmazeAdapter.search(context, {
+          query,
+          limit: 12,
+          country: effectiveRegions[0],
+          language: effectiveLanguages[0],
+          genre: effectiveGenres[0],
+        }),
+      );
+    }
+    if (!t || t === "anime") {
+      addTask(
+        "anilist:anime",
+        "anilist",
+        anilistAdapter.search(context, { query, type: "anime", format: catFilter?.format, page, limit: 12 }),
+      );
+    }
+    if (t === "manga") {
+      if (hints.vndb || catFilter?.format === "VISUAL_NOVEL") {
+        addTask("vndb:search", "vndb", vndbAdapter.search(context, { query, page, limit: 12 }));
+      } else {
+        const origLang = effectiveLanguages[0] || (catFilter?.format === "MANHWA" ? "ko" : catFilter?.format === "MANHUA" ? "zh" : undefined);
+        const countryOrigin = effectiveRegions[0] || (catFilter?.format === "MANHWA" ? "KR" : catFilter?.format === "MANHUA" ? "CN" : undefined);
+        addTask("mangadex:search", "mangadex", mangadexAdapter.search(context, { query, limit: 12, offset: skip, originalLanguage: origLang }));
+        addTask(
+          "anilist:manga",
+          "anilist",
+          anilistAdapter.search(context, { query, type: "manga", format: catFilter?.format, countryOfOrigin: countryOrigin, page, limit: 10 }),
+        );
+      }
+    }
+    if (t === "music") {
+      if (hints.itunesMedia === "musicVideo") {
+        addTask("itunes:mv", "itunes", itunesAdapter.search(context, { query, media: "musicVideo", limit: 12 }));
+      } else if (hints.mbKind === "event") {
+        addTask("mb:event", "musicbrainz", musicbrainzAdapter.search(context, { query, kind: "event", limit: 12 }));
+        addTask("ia:concert", "internet-archive", archiveAdapter.search(context, { query, mediatype: "etree", subject: hints.archiveSubject, page, limit: 10, type: "music", category: "live-entertainment", format: "concert" }));
+      } else {
+        addTask("mb:search", "musicbrainz", musicbrainzAdapter.search(context, { query, kind: hints.mbKind || "all", limit: 12 }));
+        addTask("itunes:music", "itunes", itunesAdapter.search(context, { query, media: "music", limit: 10 }));
+      }
+    }
+    if (t === "book") {
+      if (hints.librivox || hints.itunesMedia === "audiobook" || catFilter?.format === "audiobook") {
+        addTask("librivox:search", "librivox", librivoxAdapter.search(context, { query, limit: 10, offset: skip }));
+        addTask("itunes:audiobook", "itunes", itunesAdapter.search(context, { query, media: "audiobook", limit: 10 }));
+      } else {
+        addTask("ol:search", "openlibrary", openlibraryAdapter.search(context, { query, subject: hints.olSubject, limit: 12, page }));
+        if (!hints.olSubject) {
+          addTask("gutendex:search", "gutendex", gutendexAdapter.search(context, { query, limit: 10 }));
+        }
+      }
+    }
+    if (t === "vtuber") {
+      addTask("wikidata:vtuber", "wikidata", wikidataAdapter.searchVTubers(context, { query, limit: 10 }));
+    }
+    if (t === "video") {
+      if (/^UC[\w-]{20,}$/i.test(query)) {
+        addTask("yt:rss", "youtube-rss", youtubeRssAdapter.channelFeed(context, query));
+      }
+      if (hints.itunesMedia === "podcast") {
+        addTask("itunes:podcast", "itunes", itunesAdapter.search(context, { query, media: "podcast", limit: 12 }));
+      }
+      if (hints.wikidataCreator) {
+        addTask("wikidata:creator", "wikidata", wikidataAdapter.searchCreators(context, { query, limit: 10 }));
+      }
+      addTask("ia:video", "internet-archive", archiveAdapter.search(context, { query, mediatype: "movies", subject: hints.archiveSubject, page, limit: 10, type: "video", category: "online-video", format: catFilter?.format || "video" }));
+    }
+    if (t === "live") {
+      addTask("iptv:search", "iptv-org", iptvorgAdapter.listChannels(context, { query, country: effectiveRegions[0], limit: 15, offset: skip }));
+      addTask("rb:search", "radiobrowser", radiobrowserAdapter.listStations(context, { query, country: effectiveRegions[0], limit: 15, offset: skip }));
+    }
+    if (t === "sports") {
+      if (hints.espnSport) {
+        addTask(`espn:${hints.espnSport}`, "espn-public", espnAdapter.scoreboard(context, { sport: hints.espnSport, limit: 15 }));
+      } else if (hints.opendota || catFilter?.format === "esports") {
+        addTask("opendota:pro", "opendota", opendotaAdapter.proMatches(context, { limit: 15 }));
+      } else {
+        addTask("jolpica:races", "jolpica", jolpicaAdapter.currentSeasonRaces(context, { limit: 15 }));
+        addTask("openliga:matches", "openligadb", openligadbAdapter.matches(context, { limit: 15 }));
+        addTask("espn:nba", "espn-public", espnAdapter.scoreboard(context, { sport: "basketball", limit: 8 }));
+        addTask("opendota:pro", "opendota", opendotaAdapter.proMatches(context, { limit: 8 }));
+      }
+    }
   }
 
   const settled = await Promise.all(tasks);
   const rawItems = settled.flatMap((r) => r.items || []);
   const deduped = deduplicateRecords(rawItems);
   const filtered = applyFilters(deduped, {
-    region: region || catFilter?.regions?.[0],
-    language: language || catFilter?.languages?.[0],
-    genre: genre || catFilter?.genres?.[0],
+    regions: effectiveRegions,
+    languages: effectiveLanguages,
+    genres: effectiveGenres,
+    format: catFilter?.format || null,
   });
+  const finalItems = annotateCategory(filtered, catFilter);
 
   const providerSummary = settled.map((r) => ({
     provider: r.provider,
@@ -180,37 +322,76 @@ export async function searchAll(context, params) {
   }));
 
   return {
-    items: filtered.slice(0, limit),
-    total: filtered.length,
+    items: finalItems.slice(0, limit),
+    total: finalItems.length,
     providers: providerSummary,
   };
 }
 
 export async function trendingAll(context, { type, category, region, limit = 20, page = 1 }) {
   const catFilter = category ? resolveCategoryFilter(category) : null;
-  const resolvedType = normalizeV2Type(type) || catFilter?.type || "movie";
+  const explicitType = normalizeV2Type(type);
+  const targetTypes = explicitType ? [explicitType] : catFilter?.types || ["movie"];
+  const hints = catFilter?.hints || {};
   const skip = (Math.max(1, Number(page)) - 1) * limit;
   const tasks = [];
 
-  if (resolvedType === "movie" || resolvedType === "series") {
-    tasks.push(runSafely("cinemeta", cinemetaAdapter.trending(context, { type: resolvedType, limit, genre: catFilter?.genres?.[0], skip })));
-  } else if (resolvedType === "anime") {
-    tasks.push(runSafely("anilist", anilistAdapter.trending(context, { type: "anime", page, limit })));
-  } else if (resolvedType === "manga") {
-    tasks.push(runSafely("mangadex", mangadexAdapter.trending(context, { limit, offset: skip })));
-    tasks.push(runSafely("anilist", anilistAdapter.trending(context, { type: "manga", page, limit })));
-  } else if (resolvedType === "book") {
-    tasks.push(runSafely("openlibrary", openlibraryAdapter.trending(context, { limit })));
-    tasks.push(runSafely("gutendex", gutendexAdapter.trending(context, { limit })));
-  } else if (resolvedType === "live") {
-    tasks.push(runSafely("radiobrowser", radiobrowserAdapter.listStations(context, { country: region, limit, offset: skip })));
-  } else if (resolvedType === "sports") {
-    tasks.push(runSafely("jolpica", jolpicaAdapter.currentSeasonRaces(context, { limit })));
-    tasks.push(runSafely("openligadb", openligadbAdapter.matches(context, { limit })));
+  for (const resolvedType of targetTypes) {
+    if (resolvedType === "movie" || resolvedType === "series") {
+      if (resolvedType === "series" && (catFilter?.languages?.length || catFilter?.regions?.length)) {
+        tasks.push(
+          runSafely(
+            "tvmaze",
+            tvmazeAdapter.discover(context, {
+              page,
+              limit,
+              language: catFilter?.languages?.[0],
+              country: region || catFilter?.regions?.[0],
+              genre: catFilter?.genres?.[0],
+            }),
+          ),
+        );
+      } else {
+        tasks.push(runSafely("cinemeta", cinemetaAdapter.trending(context, { type: resolvedType, limit, genre: catFilter?.genres?.[0], skip })));
+      }
+    } else if (resolvedType === "anime") {
+      tasks.push(runSafely("anilist", anilistAdapter.trending(context, { type: "anime", page, limit })));
+    } else if (resolvedType === "manga") {
+      if (hints.vndb || catFilter?.format === "VISUAL_NOVEL") {
+        tasks.push(runSafely("vndb", vndbAdapter.trending(context, { page, limit })));
+      } else {
+        tasks.push(runSafely("mangadex", mangadexAdapter.trending(context, { limit, offset: skip })));
+        tasks.push(runSafely("anilist", anilistAdapter.trending(context, { type: "manga", page, limit })));
+      }
+    } else if (resolvedType === "book") {
+      tasks.push(runSafely("openlibrary", openlibraryAdapter.trending(context, { limit })));
+      tasks.push(runSafely("gutendex", gutendexAdapter.trending(context, { limit })));
+    } else if (resolvedType === "live") {
+      tasks.push(runSafely("radiobrowser", radiobrowserAdapter.listStations(context, { country: region, limit, offset: skip })));
+    } else if (resolvedType === "sports") {
+      if (hints.espnSport) {
+        tasks.push(runSafely("espn-public", espnAdapter.scoreboard(context, { sport: hints.espnSport, limit })));
+      } else if (hints.opendota || catFilter?.format === "esports") {
+        tasks.push(runSafely("opendota", opendotaAdapter.proMatches(context, { limit })));
+      } else {
+        tasks.push(runSafely("jolpica", jolpicaAdapter.currentSeasonRaces(context, { limit })));
+        tasks.push(runSafely("openligadb", openligadbAdapter.matches(context, { limit })));
+        tasks.push(runSafely("espn-public", espnAdapter.scoreboard(context, { sport: "basketball", limit: 10 })));
+        tasks.push(runSafely("opendota", opendotaAdapter.proMatches(context, { limit: 10 })));
+      }
+    }
   }
 
   const settled = await Promise.all(tasks);
-  const items = deduplicateRecords(settled.flatMap((r) => r.items || [])).slice(0, limit);
+  const deduped = deduplicateRecords(settled.flatMap((r) => r.items || []));
+  const filtered = applyFilters(deduped, {
+    regions: region ? [region] : catFilter?.regions || [],
+    languages: catFilter?.languages || [],
+    genres: catFilter?.genres || [],
+    format: catFilter?.format || null,
+  });
+  const items = annotateCategory(filtered, catFilter).slice(0, limit);
+
   return {
     items,
     providers: settled.map((r) => ({ provider: r.provider, ok: r.ok, count: (r.items || []).length, cache: r.cache || null })),
@@ -220,21 +401,25 @@ export async function trendingAll(context, { type, category, region, limit = 20,
 export async function discoverAll(context, { type, category, genre, year, country, language, sort = "popularity", limit = 20, page = 1 }) {
   const catFilter = category ? resolveCategoryFilter(category) : null;
   const resolvedType = normalizeV2Type(type) || catFilter?.type || "movie";
-  const effectiveGenre = genre || catFilter?.genres?.[0] || null;
+  const effectiveGenres = genre ? [genre] : catFilter?.genres || [];
+  const effectiveRegions = country ? [country] : catFilter?.regions || [];
+  const effectiveLanguages = language ? [language] : catFilter?.languages || [];
   const skip = (Math.max(1, Number(page)) - 1) * limit;
 
   let items = [];
   let providers = [];
 
-  if (resolvedType === "anime" || resolvedType === "manga") {
+  if (resolvedType === "anime" || (resolvedType === "manga" && catFilter?.format !== "VISUAL_NOVEL")) {
     const sortMap = { rating: "SCORE_DESC", trending: "TRENDING_DESC", year: "START_DATE_DESC", popularity: "POPULARITY_DESC" };
+    const countryOrigin = effectiveRegions[0] || (catFilter?.format === "MANHWA" ? "KR" : catFilter?.format === "MANHUA" ? "CN" : undefined);
     const res = await runSafely(
       "anilist",
       anilistAdapter.discover(context, {
         type: resolvedType,
-        genre: effectiveGenre,
+        genre: effectiveGenres[0],
         year,
         format: catFilter?.format,
+        countryOfOrigin: countryOrigin,
         sort: sortMap[sort] || "POPULARITY_DESC",
         page,
         limit,
@@ -242,23 +427,51 @@ export async function discoverAll(context, { type, category, genre, year, countr
     );
     items = res.items || [];
     providers = [{ provider: "anilist", ok: res.ok, count: items.length, cache: res.cache || null }];
+  } else if (resolvedType === "series" && (effectiveLanguages.length || effectiveRegions.length)) {
+    const res = await runSafely(
+      "tvmaze",
+      tvmazeAdapter.discover(context, {
+        page,
+        limit: Math.min(limit * 2, 50),
+        language: effectiveLanguages[0],
+        country: effectiveRegions[0],
+        genre: effectiveGenres[0],
+      }),
+    );
+    items = applyFilters(res.items || [], {
+      regions: effectiveRegions,
+      languages: effectiveLanguages,
+      genres: effectiveGenres,
+      year,
+    }).slice(0, limit);
+    providers = [{ provider: "tvmaze", ok: res.ok, count: items.length, cache: res.cache || null }];
   } else if (resolvedType === "movie" || resolvedType === "series") {
     const res = await runSafely(
       "cinemeta",
-      cinemetaAdapter.trending(context, { type: resolvedType, limit: Math.min(limit * 2, 100), genre: effectiveGenre, skip }),
+      cinemetaAdapter.trending(context, { type: resolvedType, limit: Math.min(limit * 2, 100), genre: effectiveGenres[0], skip }),
     );
-    items = applyFilters(res.items || [], { region: country, language, year }).slice(0, limit);
+    items = applyFilters(res.items || [], {
+      regions: effectiveRegions,
+      languages: effectiveLanguages,
+      genres: effectiveGenres,
+      year,
+    }).slice(0, limit);
     providers = [{ provider: "cinemeta", ok: res.ok, count: items.length, cache: res.cache || null }];
   } else {
     const res = await trendingAll(context, { type: resolvedType, category, region: country, limit, page });
-    items = applyFilters(res.items, { region: country, language, genre: effectiveGenre, year });
+    items = applyFilters(res.items, {
+      regions: effectiveRegions,
+      languages: effectiveLanguages,
+      genres: effectiveGenres,
+      year,
+    });
     providers = res.providers;
   }
 
   if (sort === "rating") items.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   if (sort === "year") items.sort((a, b) => (b.releaseYear || 0) - (a.releaseYear || 0));
 
-  return { items, providers };
+  return { items: annotateCategory(items, catFilter), providers };
 }
 
 export async function getDetails(context, { type, id, origin, enrich = true }) {
@@ -320,6 +533,10 @@ export async function getDetails(context, { type, id, origin, enrich = true }) {
     return res.item || null;
   }
   if (resolvedType === "manga") {
+    if (/^v\d+$/i.test(rawId) || parsed?.provider === "vndb") {
+      const res = await vndbAdapter.details(context, { id: rawId });
+      return res.item || null;
+    }
     if (parsed?.provider === "mangadex" || /^[0-9a-f-]{36}$/i.test(rawId)) {
       const res = await mangadexAdapter.details(context, { id: rawId });
       return res.item || null;
@@ -328,16 +545,49 @@ export async function getDetails(context, { type, id, origin, enrich = true }) {
     return res.item || null;
   }
   if (resolvedType === "music") {
+    if (/^itunes:/i.test(rawId) || parsed?.provider === "itunes") {
+      const res = await itunesAdapter.details(context, { id: rawId });
+      return res.item || null;
+    }
     const res = await musicbrainzAdapter.details(context, { id: rawId });
     return res.item || null;
   }
   if (resolvedType === "book") {
+    if (/^lv:/i.test(rawId) || parsed?.provider === "librivox") {
+      const res = await librivoxAdapter.details(context, { id: rawId });
+      return res.item || null;
+    }
+    if (/^itunes:/i.test(rawId) || parsed?.provider === "itunes") {
+      const res = await itunesAdapter.details(context, { id: rawId });
+      return res.item || null;
+    }
     if (/^OL\d+[WMA]$/i.test(rawId)) {
       const res = await openlibraryAdapter.details(context, { id: rawId });
       return res.item || null;
     }
     const res = await gutendexAdapter.details(context, { id: rawId });
     return res.item || null;
+  }
+  if (resolvedType === "video") {
+    if (/^UC[\w-]{20,}$/i.test(rawId)) {
+      const res = await youtubeRssAdapter.channelFeed(context, rawId);
+      if (!res.items.length) return null;
+      return createRecord({
+        id: rawId,
+        title: res.items[0]?.creators?.[0]?.name || rawId,
+        type: "video",
+        category: "online-video",
+        format: "youtube-channel",
+        episodes: res.items,
+        externalIds: { youtubeChannel: rawId },
+        officialWebsite: `https://www.youtube.com/channel/${rawId}`,
+        source: "youtube-rss",
+      });
+    }
+    if (/^itunes:/i.test(rawId) || parsed?.provider === "itunes") {
+      const res = await itunesAdapter.details(context, { id: rawId });
+      return res.item || null;
+    }
   }
   if (resolvedType === "sports") {
     if (/^f1:/i.test(rawId)) {

@@ -68,7 +68,38 @@ All `v1` endpoints (`/health`, `/search`, `/meta/...`, `/scores/...`, `/credits/
 | Radio Browser | Radio Stations | None | Public Domain / Open Data |
 | Jolpica F1 | Formula 1 | None | Open Ergast-compatible F1 API |
 | OpenLigaDB | Football | None | Open community sports data (~60 req/min) |
+| ESPN Public Scoreboard | Basketball (NBA), Cricket, Tennis | None | Undocumented public site JSON; live/recent scoreboards |
+| OpenDota | Esports (Dota 2) | None | Public pro matches API (60 req/min) |
+| Apple iTunes Search | Music, Music Videos, Podcasts, Audiobooks | None | Metadata & 30s/90s preview URLs only |
+| LibriVox | Public-Domain Audiobooks | None | Public-domain LibriVox JSON feed |
+| VNDB | Visual Novels | None | Public Kana v2 POST JSON API |
+| Internet Archive | Concerts, Educational Videos, Open Archive | None | Public Advanced Search JSON API |
 | Holodex | VTubers | **Disabled** | Requires `X-APIKEY`; disabled in keyless mode. VTubers use Wikidata + YouTube RSS. |
+
+---
+
+## Implementation Status Table
+
+| Category / Domain | Status | Notes & Limitations |
+|---|---|---|
+| Movies (Hollywood, Indie, Docs, Animated, etc.) | **Fully implemented** | Cinemeta + IMDb Suggestion + Wikidata + Wikipedia + JustWatch; regional Indian/Bollywood relies on Cinemeta/IMDb title coverage |
+| TV & Series (K/C/J/Turkish dramas, Reality, Talk, Game, Docs) | **Fully implemented** | Cinemeta + TVmaze (`/search/shows`, `/shows?page=`) with strict region/language/genre filtering |
+| Animation & Cartoons | **Fully implemented** | Cinemeta + TVmaze with `Animation` genre & format filtering |
+| Anime (TV, Movie, OVA, ONA, Special, Short, Music) | **Fully implemented** | AniList GraphQL with `format` filtering |
+| Books & E-Books (Books, Authors, Comics, Graphic Novels) | **Fully implemented** | Open Library (with subject filtering) + Gutendex |
+| Audiobooks | **Fully implemented** | LibriVox (public domain) + Apple iTunes Search (`media=audiobook`) |
+| Asian Media (Manga, Manhwa, Manhua, Webtoons, Light Novels) | **Fully implemented** | MangaDex (`originalLanguage`) + AniList (`countryOfOrigin`, `format=NOVEL`) |
+| Visual Novels | **Fully implemented** | VNDB Kana v2 (`POST /kana/vn`) |
+| Music (Artists, Bands, Albums, Singles, Tracks, Music Videos) | **Fully implemented** | MusicBrainz + Apple iTunes Search (`music`, `musicVideo`) |
+| Concerts & Music Festivals | **Fully implemented** | MusicBrainz `/ws/2/event` + Internet Archive `etree` |
+| Setlists | **Unavailable without credentials** | Setlist.fm requires `x-api-key`; no keyless setlist API integrated |
+| Podcasts & Video Podcasts | **Fully implemented** | Apple iTunes Search (`media=podcast`, metadata & RSS feed URLs) |
+| Online Video (YouTube RSS, Creator Profiles, Educational/Archive) | **Partially implemented** | YouTube RSS works by `UC...` channel ID + Wikidata creator discovery + Internet Archive; global YouTube keyword search requires a YouTube Data API v3 key |
+| VTubers & Creators | **Partially implemented** | Keyless via Wikidata (`P106 wd:Q58074754`) + YouTube RSS; Holodex API v2 is disabled because it requires `X-APIKEY` |
+| Sports: Formula 1 & Football | **Fully implemented** | Jolpica F1 + OpenLigaDB |
+| Sports: Basketball, Cricket, Tennis, Esports (Dota 2) | **Partially implemented** | ESPN public scoreboards (live/recent) + OpenDota pro matches; historical/player-level stats and LoL/Valorant require developer API keys |
+| Wrestling Entertainment | **Not implemented** | No reliable keyless wrestling schedule/results API verified; wrestling TV shows appear via TVmaze/Cinemeta |
+| Live TV & Radio Directories | **Fully implemented** | `iptv-org` + Radio Browser (directory metadata & public stream URLs only, not hosted video) |
 
 ---
 
