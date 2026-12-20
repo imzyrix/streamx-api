@@ -1,0 +1,447 @@
+openapi: 3.1.0
+info:
+  title: StreamX API
+  version: 2.0.0
+  description: >
+    Keyless, self-hostable unified entertainment metadata API covering movies, TV series,
+    anime, manga, music, books, VTubers/creators, sports, and live TV/radio directories.
+    Zero API keys or secrets required.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://api.streamx.qzz.io
+    description: Production Cloudflare Pages deployment
+  - url: http://localhost:8788
+    description: Local Node.js server
+paths:
+  /health:
+    get:
+      summary: v1 Service health and endpoint index
+      responses:
+        "200":
+          description: Service status
+  /v2/health:
+    get:
+      summary: v2 Service health, provider count, category count, and endpoint index
+      responses:
+        "200":
+          description: v2 Service status
+  /v2/categories:
+    get:
+      summary: List all entertainment categories and subcategories
+      responses:
+        "200":
+          description: Category taxonomy list
+  /v2/categories/{category}:
+    get:
+      summary: Get details for a specific category or subcategory slug
+      parameters:
+        - name: category
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Category detail
+        "404":
+          description: Unknown category
+  /v2/providers:
+    get:
+      summary: List all integrated keyless providers, licences, rate limits, and health status
+      parameters:
+        - name: check
+          in: query
+          schema:
+            type: string
+            enum: ["0", "1"]
+          description: Set to 1 to run live availability probes.
+      responses:
+        "200":
+          description: Provider metadata and telemetry
+  /v2/providers/{id}:
+    get:
+      summary: Run a live availability check for a single provider
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Provider live status
+        "404":
+          description: Unknown provider
+  /v2/search:
+    get:
+      summary: Unified search across entertainment categories and providers
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [movie, series, anime, music, book, manga, vtuber, video, sports, live, person]
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: region
+          in: query
+          schema:
+            type: string
+        - name: language
+          in: query
+          schema:
+            type: string
+        - name: genre
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Unified search results with provider breakdown
+        "400":
+          description: Missing search term
+  /v2/discover:
+    get:
+      summary: Discover titles by type, category, genre, year, country, language, and sort order
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: genre
+          in: query
+          schema:
+            type: string
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: language
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [popularity, rating, year, trending]
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Discovered items
+  /v2/trending:
+    get:
+      summary: Trending items by type or category
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: region
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trending items
+  /v2/popular:
+    get:
+      summary: Popular items by type or category
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Popular items
+  /v2/{type}/{id}:
+    get:
+      summary: Unified metadata details for a title or entity
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: enrich
+          in: query
+          schema:
+            type: string
+            enum: ["0", "1"]
+      responses:
+        "200":
+          description: Unified metadata record
+        "404":
+          description: Not found
+  /v2/{type}/{id}/credits:
+    get:
+      summary: Cast, crew, and creators for an item
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Credits list
+  /v2/{type}/{id}/images:
+    get:
+      summary: Posters, backdrops, logos, and thumbnails for an item
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Image manifest
+  /v2/{type}/{id}/episodes:
+    get:
+      summary: Episode list for a series or anime
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: season
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Episode list
+  /v2/{type}/{id}/related:
+    get:
+      summary: Related works (sequels, same-director works)
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Related titles
+  /v2/{type}/{id}/availability:
+    get:
+      summary: Regional streaming, rental, and purchase availability (JustWatch)
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: country
+          in: query
+          schema:
+            type: string
+            default: US
+      responses:
+        "200":
+          description: Streaming availability offers
+  /v2/person/{id}:
+    get:
+      summary: Person biography and credits (IMDb nm... or Wikidata Q...)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Person record
+  /v2/music/{id}:
+    get:
+      summary: MusicBrainz artist, release-group, or recording by MBID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Music record
+  /v2/book/{id}:
+    get:
+      summary: Book or author by Open Library ID (OL...W/A) or Gutendex ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Book record
+  /v2/manga/{id}:
+    get:
+      summary: Manga/manhwa/manhua by MangaDex UUID or AniList ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Manga record
+  /v2/sports/{id}:
+    get:
+      summary: Sports event or standings (e.g. f1:2024:1, f1:standings:2024, ol:72255)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sports record
+  /v2/live/channels:
+    get:
+      summary: Public TV channel directory (iptv-org metadata)
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Channel directory
+  /v2/live/radio:
+    get:
+      summary: Public radio station directory (Radio Browser)
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Radio station directory

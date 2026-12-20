@@ -14,6 +14,28 @@ import { onRequestGet as tv } from "../functions/tv/[id].js";
 import { onRequestGet as images } from "../functions/images/[type]/[id].js";
 import { onRequestGet as img } from "../functions/img/[[path]].js";
 import { onRequestGet as cinemeta } from "../functions/cinemeta/[[path]].js";
+import { onRequestGet as v2Health } from "../functions/v2/health.js";
+import { onRequestGet as v2Categories } from "../functions/v2/categories/index.js";
+import { onRequestGet as v2Category } from "../functions/v2/categories/[category].js";
+import { onRequestGet as v2Providers } from "../functions/v2/providers/index.js";
+import { onRequestGet as v2ProviderCheck } from "../functions/v2/providers/[id].js";
+import { onRequestGet as v2Search } from "../functions/v2/search.js";
+import { onRequestGet as v2Discover } from "../functions/v2/discover.js";
+import { onRequestGet as v2Trending } from "../functions/v2/trending.js";
+import { onRequestGet as v2Popular } from "../functions/v2/popular.js";
+import { onRequestGet as v2LiveChannels } from "../functions/v2/live/channels.js";
+import { onRequestGet as v2LiveRadio } from "../functions/v2/live/radio.js";
+import { onRequestGet as v2Person } from "../functions/v2/person/[id].js";
+import { onRequestGet as v2Music } from "../functions/v2/music/[id].js";
+import { onRequestGet as v2Book } from "../functions/v2/book/[id].js";
+import { onRequestGet as v2Manga } from "../functions/v2/manga/[id].js";
+import { onRequestGet as v2Sports } from "../functions/v2/sports/[id].js";
+import { onRequestGet as v2Credits } from "../functions/v2/[type]/[id]/credits.js";
+import { onRequestGet as v2Images } from "../functions/v2/[type]/[id]/images.js";
+import { onRequestGet as v2Episodes } from "../functions/v2/[type]/[id]/episodes.js";
+import { onRequestGet as v2Related } from "../functions/v2/[type]/[id]/related.js";
+import { onRequestGet as v2Availability } from "../functions/v2/[type]/[id]/availability.js";
+import { onRequestGet as v2Details } from "../functions/v2/[type]/[id].js";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -40,6 +62,28 @@ const ROUTES = [
   { re: /^\/images\/([^/]+)\/([^/]+)$/, handler: images, params: (m) => ({ type: m[1], id: m[2] }) },
   { re: /^\/img\/(.+)$/, handler: img, params: (m) => ({ path: m[1].split("/") }) },
   { re: /^\/cinemeta\/?(.*)$/, handler: cinemeta, params: (m) => ({ path: m[1] ? m[1].split("/") : [] }) },
+  { re: /^\/v2\/health$/, handler: v2Health },
+  { re: /^\/v2\/categories$/, handler: v2Categories },
+  { re: /^\/v2\/categories\/([^/]+)$/, handler: v2Category, params: (m) => ({ category: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/providers$/, handler: v2Providers },
+  { re: /^\/v2\/providers\/([^/]+)$/, handler: v2ProviderCheck, params: (m) => ({ id: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/search$/, handler: v2Search },
+  { re: /^\/v2\/discover$/, handler: v2Discover },
+  { re: /^\/v2\/trending$/, handler: v2Trending },
+  { re: /^\/v2\/popular$/, handler: v2Popular },
+  { re: /^\/v2\/live\/channels$/, handler: v2LiveChannels },
+  { re: /^\/v2\/live\/radio$/, handler: v2LiveRadio },
+  { re: /^\/v2\/person\/([^/]+)$/, handler: v2Person, params: (m) => ({ id: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/music\/([^/]+)$/, handler: v2Music, params: (m) => ({ id: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/book\/([^/]+)$/, handler: v2Book, params: (m) => ({ id: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/manga\/([^/]+)$/, handler: v2Manga, params: (m) => ({ id: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/sports\/([^/]+)$/, handler: v2Sports, params: (m) => ({ id: decodeURIComponent(m[1]) }) },
+  { re: /^\/v2\/([^/]+)\/([^/]+)\/credits$/, handler: v2Credits, params: (m) => ({ type: m[1], id: decodeURIComponent(m[2]) }) },
+  { re: /^\/v2\/([^/]+)\/([^/]+)\/images$/, handler: v2Images, params: (m) => ({ type: m[1], id: decodeURIComponent(m[2]) }) },
+  { re: /^\/v2\/([^/]+)\/([^/]+)\/episodes$/, handler: v2Episodes, params: (m) => ({ type: m[1], id: decodeURIComponent(m[2]) }) },
+  { re: /^\/v2\/([^/]+)\/([^/]+)\/related$/, handler: v2Related, params: (m) => ({ type: m[1], id: decodeURIComponent(m[2]) }) },
+  { re: /^\/v2\/([^/]+)\/([^/]+)\/availability$/, handler: v2Availability, params: (m) => ({ type: m[1], id: decodeURIComponent(m[2]) }) },
+  { re: /^\/v2\/([^/]+)\/([^/]+)$/, handler: v2Details, params: (m) => ({ type: m[1], id: decodeURIComponent(m[2]) }) },
 ];
 
 function jsonResponse(body, status = 200) {

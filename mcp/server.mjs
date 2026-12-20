@@ -138,6 +138,59 @@ const TOOLS = [
     },
     path: (a) => `/catalog/${a.type || "movie"}/${a.catalog || "top"}${a.genre ? `?genre=${encodeURIComponent(a.genre)}` : ""}`,
   },
+  {
+    name: "streamx_v2_search",
+    description: "Unified v2 search across movies, series, anime, manga, music, books, VTubers, sports, and live directories.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Search query, e.g. 'Naruto' or 'Interstellar'." },
+        type: { type: "string", description: "Optional type: movie, series, anime, music, book, manga, vtuber, sports, live." },
+        category: { type: "string", description: "Optional category/subcategory slug, e.g. k-dramas, bollywood, ova." },
+        region: { type: "string", description: "Optional ISO-3166 region code." },
+        language: { type: "string", description: "Optional language code." },
+        limit: { type: "integer", description: "Max results (default 20)." },
+      },
+      required: ["q"],
+    },
+    path: (a) => {
+      const p = new URLSearchParams({ q: a.q });
+      if (a.type) p.set("type", a.type);
+      if (a.category) p.set("category", a.category);
+      if (a.region) p.set("region", a.region);
+      if (a.language) p.set("language", a.language);
+      if (a.limit) p.set("limit", String(a.limit));
+      return `/v2/search?${p.toString()}`;
+    },
+  },
+  {
+    name: "streamx_v2_details",
+    description: "Unified v2 details for any supported type (movie, series, anime, manga, music, book, sports, person).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { type: "string", description: "Entity type, e.g. movie, series, anime, manga, music, book, sports, person." },
+        id: { type: "string", description: "Provider or canonical StreamX id." },
+      },
+      required: ["type", "id"],
+    },
+    path: (a) => `/v2/${encodeURIComponent(a.type)}/${encodeURIComponent(a.id)}`,
+  },
+  {
+    name: "streamx_v2_categories",
+    description: "List all 15 entertainment categories and subcategories supported by StreamX v2.",
+    inputSchema: { type: "object", properties: {} },
+    path: () => "/v2/categories",
+  },
+  {
+    name: "streamx_v2_providers",
+    description: "List all integrated keyless providers, licences, rate limits, and optional live health checks.",
+    inputSchema: {
+      type: "object",
+      properties: { check: { type: "boolean", description: "Set true to run live health checks." } },
+    },
+    path: (a) => `/v2/providers${a.check ? "?check=1" : ""}`,
+  },
 ];
 
 async function fetchApi(path) {

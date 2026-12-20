@@ -1,6 +1,6 @@
 import { json } from "./_lib/upstream.js";
 
-const VERSION = "1.3.0";
+const VERSION = "2.0.0";
 
 export function onRequestGet() {
   return json(
@@ -38,6 +38,7 @@ export function onRequestGet() {
         image: "/img/:kind/:size/:id/img",
         still: "/img/still/:id/:season/:episode/:size",
         raw: "/cinemeta/<path>",
+        v2: "/v2/health",
       },
       imageKinds: ["poster", "background", "logo"],
       imageSizes: ["small", "medium", "large", "original"],

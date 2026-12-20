@@ -12,7 +12,7 @@
 https://api.streamx.qzz.io
 ```
 
-**No API keys. No sign-up. No secrets.** Everything is read from public endpoints and cached at the edge. Version **1.3.0**.
+**No API keys. No sign-up. No secrets.** Everything is read from public endpoints and cached at the edge. Version **2.0.0** (v1 + unified v2 entertainment expansion — see [API v2 Reference](docs/API-V2.md) and [OpenAPI 3.1 Spec](openapi.yaml)).
 
 [![GitHub Release](https://img.shields.io/github/v/release/imzyrix/streamx-api?display_name=tag)](https://github.com/imzyrix/streamx-api/releases)
 [![Docker Image](https://img.shields.io/badge/ghcr.io-imzyrix%2Fstreamx--api-blue?logo=docker)](https://ghcr.io/imzyrix/streamx-api)
