@@ -34,6 +34,7 @@ Made by **[@imzyrix](https://github.com/imzyrix)** · part of **[@zyrixdevs](htt
 
 ## Table of contents
 
+- [Documentation & AI guides](#documentation--ai-guides)
 - [Why StreamX API](#why-streamx-api)
 - [Feature overview](#feature-overview)
 - [Data sources](#data-sources)
@@ -69,6 +70,21 @@ Made by **[@imzyrix](https://github.com/imzyrix)** · part of **[@zyrixdevs](htt
 - [Roadmap to #1](#roadmap-to-1)
 - [Extending the API](#extending-the-api)
 - [Attribution & licensing](#attribution--licensing)
+
+---
+
+## Documentation & AI guides
+
+For developers and AI agents working in this repository, detailed technical guides live in [`docs/`](docs/):
+
+- [API v2 Reference](docs/API-V2.md) — Complete `v2` endpoints, categories, provider attribution, errors, and browser-testable URLs
+- [Architecture & Developer Guide](docs/ARCHITECTURE.md) — Multi-runtime layout (`functions/`, `server/app.js`, `api/index.js`), routing rules, and non-negotiables
+- [Providers & Adapters](docs/PROVIDERS-AND-ADAPTERS.md) — How all 17 providers, circuit breakers, single-flight dedup, and stale caching work, plus how to add new adapters
+- [Categories & Unified Schema](docs/CATEGORIES-AND-SCHEMA.md) — Canonical IDs, field-level provenance, deduplication rules, and the 15-category taxonomy
+- [v2.0.0 Changelog](docs/CHANGELOG-V2.md) — Exact list of files added and modified in `v2.0.0`
+- [Testing & Deployment](docs/TESTING-AND-DEPLOYMENT.md) — `node --check`, `npm test`, live verification URLs, and deployment notes
+- [Self-Hosting Guide](docs/SELF-HOST.md) — Forking and deploying to Cloudflare Pages, Vercel, Railway, Render, Fly, or Docker
+- [OpenAPI 3.1 Specification](openapi.yaml) — Machine-readable API schema
 
 ---
 
